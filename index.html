@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat WhatsApp - Perfiles Mejorados</title>
+    <script src="https://cdn.ably.io/lib/ably.min-1.js"></script>
+    <style>
+        :root {
+            --wa-green: #25D366;
+            --wa-dark: #075E54;
+            --bubble-me: #dff7ff;
+            --bubble-other: #f1f2f4;
+            --text: #111;
+            --private-bubble: #e8fbec;
+            --private-accent: #c9f3d4;
+            --error: #ff4d4d;
+            --warning: #ff9800;
+            --success: #4caf50;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        html, body {
+            height: 100%;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f0f2f5;
+            color: var(--text);
+        }
+        
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .chat-container {
+            width: 100%;
+            max-width: 440px;
+            height: 90vh;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+        }
+        
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            background: var(--wa-dark);
+            color: #fff;
+            position: relative;
+        }
+        
+        .header.private-mode {
+            box-shadow: inset 6px 0 0 var(--wa-green);
+        }
+        
+        .h-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #e0e0e0;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .header-info {
+            flex: 1;
+        }
+        
+        .h-title {
+            font-weight: 700;
+            font-size: 17px;
+            margin-bottom: 2px;
+        }
+        
+        .h-sub {
+            font-size: 13px;
+            opacity: 0.85;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #4caf50;
+        }
+        
+        .status-indicator.offline {
+            background-color: #9e9e9e;
+        }
+        
+        .header-buttons {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .btn {
+            min-width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: inline-grid;
+            place-items: center;
+            border: 0;
+            background: var(--wa-green);
+            color: #fff;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+            font-size: 18px;
+            transition: all 0.2s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .btn.gray {
+            background: #f5f5f5;
+            color: #555;
+        }
+        
+        .btn.alert {
+            background: #ff9800;
+        }
+        
+        .feed {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            background: #e7f0eb;
+            background-image: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNkYmU5ZTYiIG9wYWNpdHk9Ii4zIj48cGF0aCBkPSJNMjggNDJhMiAyIDAgMSAxIDQuMDAxIDBBMiAyIDAgMCAxIDI4IDQybTAtMTZhMiAyIDAgMSAxIDQuMDAxIDBBMiAyIDAgMCAxIDI4IDI2bTAtMTZhMiAyIDAgMSAxIDQgMGEyIDIgMCAwIDEgLTQgMG0tMTQgMGEyIDIgMCAxIDEgNCAwYTIgMiAwIDAgMSAtNCAwbTAgMTZhMiAyIDAgMSAxIDQgMGEyIDIgMCAwIDEgLTQgMG0wIDE2YTIgMiAwIDEgMSA0IDBhMiAyIDAgMCAxIC00IDBtNDItMTRhMiAyIDAgMSAxIDQgMGEyIDIgMCAwIDEgLTQgMG0wLTE2YTIgMiAwIDEgMSA0IDBhMiAyIDAgMCAxIC00IDBtLTE0IDBhMiAyIDAgMSAxIDQgMGEyIDIgMCAwIDEgLTQgMCIvPjwvZz48L2c+PC9zdmc+');
+            background-size: 60px 60px;
+            scroll-behavior: smooth;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .message-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 14px;
+            align-items: flex-end;
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        .message-row.me {
+            justify-content: flex-end;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .message-bubble {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            position: relative;
+            word-break: break-word;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            line-height: 1.4;
+        }
+        
+        .message-bubble.me {
+            background: var(--bubble-me);
+            border-radius: 18px 4px 18px 18px;
+        }
+        
+        .message-bubble.other {
+            background: var(--bubble-other);
+            border-radius: 4px 18px 18px 18px;
+        }
+        
+        .message-bubble.private.me {
+            background: var(--private-bubble);
+            border: 1px solid var(--private-accent);
+        }
+        
+        .message-bubble.private.other {
+            background: var(--private-accent);
+            border: 1px solid #b7e6c2;
+        }
+        
+        .message-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #ddd;
+            cursor: pointer;
+        }
+        
+        .message-sender {
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .message-time {
+            display: block;
+            font-size: 12px;
+            color: #666;
+            margin-top: 8px;
+            text-align: right;
+        }
+        
+        .message-image {
+            max-width: 240px;
+            border-radius: 12px;
+            display: block;
+            margin-top: 8px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        .message-image:hover {
+            transform: scale(1.02);
+        }
+        
+        .footer {
+            display: flex;
+            gap: 10px;
+            padding: 14px;
+            border-top: 1px solid #eee;
+            align-items: center;
+            background: #fff;
+        }
+        
+        .input {
+            flex: 1;
+            border: 1px solid #e0e0e0;
+            border-radius: 24px;
+            padding: 12px 16px;
+            outline: none;
+            font-size: 15px;
+            transition: all 0.2s;
+        }
+        
+        .input:focus {
+            border-color: var(--wa-green);
+            box-shadow: 0 0 0 2px rgba(37, 211, 102, 0.2);
+        }
+        
+        .typing-bar {
+            font-size: 13px;
+            color: #3a3a3a;
+            background: #f7f7f7;
+            border-top: 1px solid #eee;
+            padding: 8px 14px;
+            display: none;
+        }
+        
+        .typing-bar small {
+            opacity: 0.8;
+        }
+        
+        /* Modal de perfil */
+        .profile-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        
+        .profile-modal-content {
+            background: #fff;
+            border-radius: 16px;
+            width: 90%;
+            max-width: 400px;
+            color: #111;
+            padding: 24px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        
+        .profile-modal-title {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            text-align: center;
+            color: var(--wa-dark);
+        }
+        
+        .profile-preview-container {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        .profile-preview {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 4px solid var(--wa-green);
+            margin: 0 auto;
+            display: block;
+            background: #f5f5f5;
+        }
+        
+        .profile-actions {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .profile-action-btn {
+            flex: 1;
+            padding: 14px;
+            border-radius: 12px;
+            border: none;
+            background: #f0f2f5;
+            cursor: pointer;
+            font-weight: 500;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+        
+        .profile-action-btn i {
+            font-size: 24px;
+        }
+        
+        .profile-action-btn.gallery {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+        
+        .profile-action-btn.gallery:hover {
+            background: #bbdefb;
+        }
+        
+        .profile-action-btn.camera {
+            background: #e8f5e9;
+            color: #388e3c;
+        }
+        
+        .profile-action-btn.camera:hover {
+            background: #c8e6c9;
+        }
+        
+        .profile-input-container {
+            margin-bottom: 20px;
+        }
+        
+        .profile-input {
+            width: 100%;
+            padding: 14px;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            font-size: 16px;
+            transition: border-color 0.2s;
+        }
+        
+        .profile-input:focus {
+            border-color: var(--wa-green);
+            outline: none;
+        }
+        
+        .profile-buttons {
+            display: flex;
+            gap: 12px;
+        }
+        
+        .profile-btn {
+            padding: 14px;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            flex: 1;
+            font-size: 16px;
+            transition: all 0.2s;
+        }
+        
+        .profile-btn.cancel {
+            background: #f5f5f5;
+            color: #555;
+        }
+        
+        .profile-btn.cancel:hover {
+            background: #e0e0e0;
+        }
+        
+        .profile-btn.save {
+            background: var(--wa-green);
+            color: white;
+        }
+        
+        .profile-btn.save:hover {
+            background: #1bb954;
+        }
+        
+        .profile-status {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .profile-spinner {
+            display: none;
+            width: 30px;
+            height: 30px;
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: var(--wa-green);
+            border-radius: 50%;
+            margin: 10px auto;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        
+        /* Badges */
+        .badge {
+            font-size: 12px;
+            border-radius: 999px;
+            padding: 4px 10px;
+            margin-left: 6px;
+            display: inline-block;
+        }
+        
+        .badge.admin {
+            background: #ffb703;
+            color: #7a5000;
+        }
+        
+        .badge.principal {
+            background: #ffd166;
+            color: #b45309;
+        }
+        
+        .badge.you {
+            background: #4caf50;
+            color: white;
+        }
+        
+        /* Toast notifications */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 24px;
+            font-size: 14px;
+            z-index: 1001;
+            display: none;
+            animation: fadeIn 0.3s, fadeOut 0.3s 2.5s;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translate(-50%, 10px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        
+        /* Responsive */
+        @media (max-width: 480px) {
+            .chat-container {
+                height: 95vh;
+                border-radius: 12px;
+            }
+            
+            .header {
+                padding: 12px;
+            }
+            
+            .h-avatar {
+                width: 40px;
+                height: 40px;
+            }
+            
+            .btn {
+                min-width: 40px;
+                height: 40px;
+                font-size: 16px;
+            }
+            
+            .profile-modal-content {
+                padding: 20px;
+            }
+            
+            .profile-preview {
+                width: 100px;
+                height: 100px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="header" id="headerEl">
+            <img id="hdrAvatar" class="h-avatar" src="https://ui-avatars.com/api/?name=Usuario&background=random" alt="avatar">
+            <div class="header-info">
+                <div class="h-title" id="hdrName">Chat Global</div>
+                <div class="h-sub" id="hdrSub">
+                    <span class="status-indicator" id="statusIndicator"></span>
+                    <span id="statusText">Conectando...</span>
+                </div>
+            </div>
+            <div class="header-buttons">
+                <button id="userListBtn" class="btn gray" title="Usuarios">👥</button>
+                <button id="goAdminBtn" class="btn gray" title="Chat Admin" style="display:none">👑</button>
+                <button id="adminActivateBtn" class="btn gray" title="Activar Admin Principal" style="display:none">⭐</button>
+                <button id="editProfile" class="btn gray" title="Perfil">⚙️</button>
+            </div>
+        </div>
+
+        <div class="feed" id="feed">
+            <div class="welcome-message">
+                <div class="message-row">
+                    <div class="message-bubble other">
+                        <div class="message-meta">
+                            <img src="https://ui-avatars.com/api/?name=Sistema&background=random" class="message-avatar">
+                            <div class="message-sender">Sistema</div>
+                        </div>
+                        Bienvenido al chat de WhatsApp! Estás conectado al chat global.
+                        <div class="message-time">Ahora</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="typingBar" class="typing-bar">
+            <small id="typingText"></small>
+        </div>
+
+        <div class="footer">
+            <button id="recBtn" class="btn gray" title="Grabar voz">🎤</button>
+            <input id="txt" class="input" placeholder="Escribe un mensaje...">
+            <button id="cam" class="btn gray" title="Enviar foto">📷</button>
+            <button id="send" class="btn" title="Enviar">✈️</button>
+            <input id="fileImg" type="file" accept="image/*,audio/*" style="display:none">
+        </div>
+    </div>
+
+    <!-- Modal de perfil -->
+    <div id="profileModal" class="profile-modal">
+        <div class="profile-modal-content">
+            <h2 class="profile-modal-title">Tu Perfil</h2>
+            
+            <div class="profile-preview-container">
+                <img id="profilePreview" class="profile-preview" src="" alt="Previsualización">
+            </div>
+            
+            <div class="profile-actions">
+                <button id="galleryBtn" class="profile-action-btn gallery">
+                    <i>📁</i>
+                    <span>Galería</span>
+                </button>
+                <button id="cameraBtn" class="profile-action-btn camera">
+                    <i>📷</i>
+                    <span>Cámara</span>
+                </button>
+            </div>
+            
+            <div class="profile-input-container">
+                <input id="pname" class="profile-input" placeholder="Tu nombre" value="">
+            </div>
+            
+            <div class="profile-buttons">
+                <button id="pcancel" class="profile-btn cancel">Cancelar</button>
+                <button id="psave" class="profile-btn save">Guardar Cambios</button>
+            </div>
+            
+            <div id="profileSpinner" class="profile-spinner"></div>
+            
+            <div class="profile-status">
+                <p id="profileStatus">Selecciona una foto de perfil desde tu galería o toma una nueva foto.</p>
+                <p style="margin-top: 8px;">Si eres el primer usuario, podrás convertirte en Admin Principal.</p>
+            </div>
+            
+            <input id="pfile" type="file" accept="image/*" style="display:none">
+            <input id="pcamera" type="file" accept="image/*" capture="camera" style="display:none">
+        </div>
+    </div>
+
+    <!-- Toast notifications -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        /* ---------- CONFIGURACIÓN ---------- */
+        const ABLY_KEY = 'v6FJjA.I2L27Q:nnL3PCmrZn3QW4xDZLF0QqHv3-j_esHlRz5pqgiCx5M';
+        const CHANNEL = 'global_chat';
+        const ADMIN_CHANNEL = 'admin_chat';
+        const MAX_HISTORY = 200;
+        
+        /* ---------- ESTADO ---------- */
+        const me = {
+            id: localStorage.getItem('chat_uid') || ('u' + Math.random().toString(36).slice(2)),
+            name: localStorage.getItem('chat_name') || 'Usuario',
+            avatar: localStorage.getItem('chat_avatar') || 'https://ui-avatars.com/api/?name=Usuario&background=random',
+            isAdmin: false,
+            isPrincipal: false
+        };
+        
+        if (!localStorage.getItem('chat_uid')) {
+            localStorage.setItem('chat_uid', me.id);
+        }
+        
+        let admins = JSON.parse(localStorage.getItem('chat_admins') || '[]');
+        let adminPrincipalUid = localStorage.getItem('admin_principal_uid') || null;
+        let usersMap = {};
+        let lastSeenMap = {};
+        let currentPrivateTarget = null;
+        let lastContextTarget = null;
+        let channel = null;
+        let adminChannel = null;
+        
+        /* ---------- INICIALIZACIÓN ---------- */
+        document.addEventListener('DOMContentLoaded', initApp);
+        
+        function initApp() {
+            // Cargar datos guardados
+            loadSavedData();
+            
+            // Configurar eventos UI
+            setupUIEvents();
+            
+            // Iniciar conexión Ably
+            initAblyConnection();
+            
+            // Actualizar UI
+            updateProfileUI();
+            updateAdminUI();
+            updateStatusUI('Conectando...');
+        }
+        
+        function loadSavedData() {
+            // Cargar historial de mensajes
+            const savedHistory = JSON.parse(localStorage.getItem('chat_history') || '[]');
+            savedHistory.forEach(msg => renderMessage(msg, 'global'));
+            
+            // Cargar usuarios activos
+            const savedUsers = JSON.parse(localStorage.getItem('active_users') || '{}');
+            usersMap = {...savedUsers};
+            
+            // Actualizar estado de conexión
+            document.getElementById('hdrName').textContent = me.name;
+            document.getElementById('hdrAvatar').src = me.avatar;
+        }
+        
+        function setupUIEvents() {
+            // Eventos de perfil
+            document.getElementById('editProfile').addEventListener('click', showProfileModal);
+            document.getElementById('galleryBtn').addEventListener('click', () => document.getElementById('pfile').click());
+            document.getElementById('cameraBtn').addEventListener('click', () => document.getElementById('pcamera').click());
+            document.getElementById('pfile').addEventListener('change', handleProfileImageSelect);
+            document.getElementById('pcamera').addEventListener('change', handleProfileImageSelect);
+            document.getElementById('pcancel').addEventListener('click', () => document.getElementById('profileModal').style.display = 'none');
+            document.getElementById('psave').addEventListener('click', saveProfile);
+            
+            // Eventos de mensajes
+            document.getElementById('send').addEventListener('click', sendMessage);
+            document.getElementById('txt').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendMessage();
+            });
+            
+            // Eventos de usuarios
+            document.getElementById('userListBtn').addEventListener('click', showUsersList);
+            
+            // Eventos de administrador
+            document.getElementById('adminActivateBtn').addEventListener('click', activateAdminPrincipal);
+            document.getElementById('goAdminBtn').addEventListener('click', showAdminChat);
+        }
+        
+        function initAblyConnection() {
+            try {
+                const ably = new Ably.Realtime(ABLY_KEY);
+                
+                // Canal principal
+                channel = ably.channels.get(CHANNEL);
+                
+                // Suscribirse a eventos
+                channel.subscribe('message', handleIncomingMessage);
+                channel.subscribe('user_update', handleUserUpdate);
+                channel.subscribe('system', handleSystemMessage);
+                
+                // Presencia
+                channel.presence.enter({
+                    name: me.name,
+                    avatar: me.avatar,
+                    isAdmin: admins.includes(me.id),
+                    lastActive: Date.now()
+                });
+                
+                // Actualizar estado de conexión
+                updateStatusUI('Conectado');
+                
+                // Publicar mensaje de entrada
+                setTimeout(() => {
+                    const welcomeMsg = {
+                        uid: 'system',
+                        name: 'Sistema',
+                        avatar: 'https://ui-avatars.com/api/?name=Sistema&background=random',
+                        message: `${me.name} se ha unido al chat`,
+                        ts: Date.now()
+                    };
+                    renderMessage(welcomeMsg, 'global');
+                }, 1000);
+                
+            } catch (error) {
+                console.error('Error al conectar con Ably:', error);
+                updateStatusUI('Error de conexión', true);
+                showToast('Error de conexión con el servidor', 'error');
+            }
+        }
+        
+        /* ---------- FUNCIONES DE PERFIL ---------- */
+        function showProfileModal() {
+            document.getElementById('pname').value = me.name;
+            document.getElementById('profilePreview').src = me.avatar;
+            document.getElementById('profileStatus').textContent = me.avatar ? 'Foto actual' : 'Sin foto';
+            document.getElementById('profileModal').style.display = 'flex';
+        }
+        
+        function handleProfileImageSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            // Previsualización inmediata
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                document.getElementById('profilePreview').src = event.target.result;
+                document.getElementById('profileStatus').textContent = 'Foto seleccionada';
+            };
+            reader.readAsDataURL(file);
+            
+            // Resetear el input para permitir seleccionar la misma imagen otra vez
+            e.target.value = '';
+        }
+        
+        async function saveProfile() {
+            const newName = document.getElementById('pname').value.trim();
+            if (!newName) {
+                showToast('Por favor ingresa un nombre', 'warning');
+                return;
+            }
+            
+            // Mostrar spinner
+            const spinner = document.getElementById('profileSpinner');
+            const saveBtn = document.getElementById('psave');
+            spinner.style.display = 'block';
+            saveBtn.disabled = true;
+            
+            try {
+                // Actualizar perfil local
+                me.name = newName;
+                
+                // Guardar en localStorage
+                localStorage.setItem('chat_name', newName);
+                
+                // Actualizar UI
+                document.getElementById('hdrName').textContent = newName;
+                
+                // Notificar a otros usuarios del cambio
+                if (channel) {
+                    const updateMsg = {
+                        __system: true,
+                        kind: 'user_update',
+                        uid: me.id,
+                        name: newName,
+                        avatar: me.avatar,
+                        ts: Date.now()
+                    };
+                    channel.publish('user_update', updateMsg);
+                }
+                
+                // Mostrar notificación
+                showToast('Perfil actualizado correctamente', 'success');
+                
+                // Cerrar modal después de un pequeño retraso
+                setTimeout(() => {
+                    document.getElementById('profileModal').style.display = 'none';
+                    spinner.style.display = 'none';
+                    saveBtn.disabled = false;
+                }, 1000);
+                
+            } catch (error) {
+                console.error('Error al guardar perfil:', error);
+                showToast('Error al guardar el perfil', 'error');
+                spinner.style.display = 'none';
+                saveBtn.disabled = false;
+            }
+        }
+        
+        /* ---------- SISTEMA DE ADMINISTRADORES ---------- */
+        function updateAdminUI() {
+            me.isAdmin = admins.includes(me.id);
+            me.isPrincipal = (adminPrincipalUid === me.id);
+            
+            // Mostrar botones de administrador
+            document.getElementById('goAdminBtn').style.display = me.isAdmin || me.isPrincipal ? 'block' : 'none';
+            document.getElementById('adminActivateBtn').style.display = !adminPrincipalUid && me.isPrincipal ? 'block' : 'none';
+            
+            // Actualizar estado en header
+            let statusText = 'Conectado';
+            if (me.isPrincipal) {
+                statusText = 'Admin Principal ⭐';
+            } else if (me.isAdmin) {
+                statusText = 'Administrador 👑';
+            }
+            
+            document.getElementById('statusText').textContent = statusText;
+        }
+        
+        function activateAdminPrincipal() {
+            if (!adminPrincipalUid) {
+                adminPrincipalUid = me.id;
+                me.isPrincipal = true;
+                
+                const sysMsg = {
+                    __system: true,
+                    kind: 'admins',
+                    admins: [],
+                    principal: me.id,
+                    ts: Date.now()
+                };
+                
+                channel.publish('system', sysMsg);
+                localStorage.setItem('admin_principal_uid', me.id);
+                
+                showToast('¡Ahora eres el Admin Principal!', 'success');
+                updateAdminUI();
+            }
+        }
+        
+        function showAdminChat() {
+            showToast('Accediendo al chat de administradores...', 'info');
+            // Implementar funcionalidad de chat de administradores
+        }
+        
+        /* ---------- MANEJO DE MENSAJES ---------- */
+        function sendMessage() {
+            const input = document.getElementById('txt');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            const msgData = {
+                uid: me.id,
+                name: me.name,
+                avatar: me.avatar,
+                message: message,
+                ts: Date.now()
+            };
+            
+            // Renderizar inmediatamente
+            renderMessage({...msgData, isMe: true}, 'global');
+            
+            // Publicar en el canal
+            if (channel) {
+                channel.publish('message', msgData);
+            }
+            
+            // Guardar en historial
+            saveMessage(msgData, 'global');
+            
+            // Limpiar input
+            input.value = '';
+            input.focus();
+        }
+        
+        function handleIncomingMessage(msg) {
+            const data = msg.data;
+            
+            // Ignorar mensajes propios
+            if (data.uid === me.id) return;
+            
+            // Guardar mensaje
+            saveMessage(data, 'global');
+            
+            // Renderizar mensaje
+            renderMessage(data, 'global');
+        }
+        
+        function handleUserUpdate(msg) {
+            const data = msg.data;
+            
+            // Actualizar información de usuario
+            if (usersMap[data.uid]) {
+                usersMap[data.uid] = {
+                    ...usersMap[data.uid],
+                    name: data.name,
+                    avatar: data.avatar
+                };
+            }
+            
+            // Si es el usuario actual, actualizar UI
+            if (data.uid === me.id) {
+                document.getElementById('hdrName').textContent = data.name;
+                document.getElementById('hdrAvatar').src = data.avatar;
+            }
+        }
+        
+        function handleSystemMessage(msg) {
+            const data = msg.data;
+            
+            if (data.kind === 'admins') {
+                admins = data.admins || [];
+                adminPrincipalUid = data.principal || null;
+                localStorage.setItem('chat_admins', JSON.stringify(admins));
+                localStorage.setItem('admin_principal_uid', adminPrincipalUid || '');
+                updateAdminUI();
+                
+                if (data.principal === me.id) {
+                    showToast('¡Ahora eres el Admin Principal!', 'success');
+                }
+            }
+        }
+        
+        function renderMessage(data, feedType) {
+            const feed = document.getElementById('feed');
+            const isMe = data.uid === me.id;
+            const isSystem = data.uid === 'system';
+            
+            const row = document.createElement('div');
+            row.className = `message-row ${isMe ? 'me' : ''}`;
+            
+            const bubble = document.createElement('div');
+            bubble.className = `message-bubble ${isMe ? 'me' : 'other'} ${data.private ? 'private' : ''}`;
+            
+            // Meta info (avatar y nombre)
+            if (!isMe && !isSystem) {
+                const meta = document.createElement('div');
+                meta.className = 'message-meta';
+                
+                const avatar = document.createElement('img');
+                avatar.className = 'message-avatar';
+                avatar.src = data.avatar || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(data.name) + '&background=
